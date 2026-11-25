@@ -123,7 +123,7 @@ All amounts are exact decimals in EGP. Limits and fees come from configuration.
 * **Given** a re-query shows the biller confirmed, **when** it arrives, **then** the payment becomes Completed; if the biller refused or reconciliation finds no payment, it becomes Failed and the hold is released.
 * **Given** a payment in Unknown, **when** no confirmation exists yet, **then** it is never refunded automatically.
 
-### US-14 (FR-14): Receive TopUpNet callbacks
+### FR-14: Receive TopUpNet callbacks
 **Priority:** Must  
 *As a system operator, I want the system to accept asynchronous callbacks from TopUpNet and ignore duplicates, so that a mobile top-up is completed exactly once.*
 * **Given** TopUpNet has replied "accepted" to a top-up request, **when** the callback has not arrived yet, **then** the payment stays in the SentToBiller state, and becomes Unknown if no answer comes within the timeout.
@@ -132,7 +132,7 @@ All amounts are exact decimals in EGP. Limits and fees come from configuration.
 * **Given** a payment is in the Unknown state, **when** TopUpNet calls the callback with "failed", **then** the payment becomes Failed, and then Refunded once the hold is released to the wallet.
 * **Given** a payment is already Failed or Refunded, **when** TopUpNet sends a "success" callback, **then** the callback is ignored and logged, and the case is flagged for support.
 
-### US-15 (FR-15): Support at least three billers
+### FR-15: Support at least three billers
 **Priority:** Must  
 *As a customer, I want to pay bills to ElectroCo, AquaCo and TopUpNet, so that I can pay my electricity, water and mobile top-up from one wallet.*
 * **Given** a customer has enough funds, **when** they pay an ElectroCo bill (REST, JSON), **then** the payment becomes Completed immediately after the biller confirms.
@@ -140,7 +140,7 @@ All amounts are exact decimals in EGP. Limits and fees come from configuration.
 * **Given** a customer has enough funds, **when** they pay a TopUpNet top-up (asynchronous JSON), **then** the biller first replies "accepted" and the payment becomes Completed or Failed only when the callback arrives.
 * **Given** one biller is down, **when** a customer pays another biller, **then** that payment is not affected.
 
-### US-16 (FR-16): Calculate fees correctly
+### FR-16: Calculate fees correctly
 **Priority:** Must  
 *As a customer, I want to see the correct service fee before I pay, so that I know the exact total.*
 * **Given** an electricity or water bill, **when** the fee is calculated, **then** the fee is a fixed 2.50 EGP.
@@ -148,14 +148,14 @@ All amounts are exact decimals in EGP. Limits and fees come from configuration.
 * **Given** an internet bill of 200.00 EGP or less, **when** the fee is calculated, **then** the fee is 2 EGP, and 4 EGP for amounts above 200 EGP.
 * **Given** a promotion period is active for one chosen biller, **when** a payment is made to that biller, **then** the fee is 0.
 
-### US-17 (FR-17): Agent pays on behalf of a customer
+### FR-17: Agent pays on behalf of a customer
 **Priority:** Should  
 *As an agent, I want to pay a bill on behalf of a customer at my terminal and earn a commission, so that I am rewarded for serving customers.*
 * **Given** an agent pays a bill for a customer, **when** the payment is created, **then** the customer's wallet is charged the amount plus the service fee, and the agent's wallet is not charged.
 * **Given** an agent pays a bill for a customer and the payment completes, **when** the payment reaches the Completed state, **then** 40% of the service fee is credited to the agent's wallet (for example, 1.00 EGP on a 2.50 EGP fee).
 * **Given** an agent pays a bill for a customer and the payment fails, **when** the payment reaches the Failed state, **then** no commission is credited to the agent.
 
-### US-18 (FR-18): Reject payments above the limits
+### FR-18: Reject payments above the limits
 **Priority:** Must  
 *As a customer, I want to be told clearly when my payment is above the allowed limits, so that I understand why it was rejected.*
 * **Given** a payment amount above 10,000 EGP or below 5 EGP, **when** the customer tries to pay, **then** the payment is Rejected with a clear reason about the single-payment limit.
@@ -164,60 +164,60 @@ All amounts are exact decimals in EGP. Limits and fees come from configuration.
 * **Given** a payment of 100.00 EGP with a service fee of 2.50 EGP, **when** the daily limit is checked, **then** only the 100.00 EGP is counted, not the fee.
 * **Given** a rejected payment, **when** the rejection happens, **then** no money is held from the wallet.
 
-### US-19 (FR-19): Block an account after too many payments
+### FR-19: Block an account after too many payments
 **Priority:** Should  
 *As a support employee, I want the system to block an account that makes more than 5 payments in 60 seconds, so that fraud and abuse are limited.*
 * **Given** an account has made 5 payments in the last 60 seconds, **when** it makes a 6th payment, **then** the payment is Rejected and the account is blocked for 10 minutes.
 * **Given** an account is blocked by the velocity rule, **when** 10 minutes have passed, **then** the account can make payments again.
 
-### US-20 (FR-20): Search a payment by reference
+### FR-20: Search a payment by reference
 **Priority:** Must  
 *As a support employee, I want to search for a payment by its reference and see its full history, so that I can help customers who complain about a payment.*
 * **Given** a payment exists with a known reference, **when** support searches by that reference, **then** the system shows the payment, its current state, and every state change with date and time.
 * **Given** no payment exists with the reference entered, **when** support searches by it, **then** the system shows a clear "not found" message.
 
-### US-21 (FR-21): Block and unblock an account
+### FR-21: Block and unblock an account
 **Priority:** Should  
 *As a support employee, I want to block and unblock a customer account, so that I can stop suspicious activity and restore normal access.*
 * **Given** an active account, **when** support blocks it, **then** every new payment from that account is Rejected with a clear reason, and the action is written to the audit log.
 * **Given** a blocked account, **when** support unblocks it, **then** the account can make payments again, and the action is written to the audit log.
 
-### US-22 (FR-22): Notify the customer on completion and failure
+### FR-22: Notify the customer on completion and failure
 **Priority:** Must  
 *As a customer, I want to receive an SMS and a push message when my payment completes or fails, so that I know the result without checking the app.*
 * **Given** a payment reaches the Completed state, **when** the notification is sent, **then** the customer receives an SMS and a push message confirming the payment.
 * **Given** a payment reaches the Failed state, **when** the notification is sent, **then** the customer receives an SMS and a push message with a clear reason for the failure.
 * **Given** the SMS provider is down when a payment completes, **when** the notification fails, **then** the payment still stays Completed.
 
-### US-23 (FR-23): Retry failed notifications
+### FR-23: Retry failed notifications
 **Priority:** Should  
 *As a customer, I want the system to retry a failed SMS or email, so that I still get my message when a provider has a temporary problem.*
 * **Given** an SMS or email fails to send, **when** the failure is detected, **then** the system retries sending up to 3 times, after 1, 5 and 15 minutes (values set in configuration).
 * **Given** all 3 retries have failed, **when** the last retry fails, **then** the notification is marked undelivered and the payment state is not changed.
 * **Given** a retry succeeds, **when** the message is delivered, **then** no further retries are made.
 
-### US-24 (FR-24): Edit fees and limits without redeploying
+### FR-24: Edit fees and limits without redeploying
 **Priority:** Should  
 *As an admin, I want to edit fee and limit values without redeploying the system, so that business rule changes take effect quickly and safely.*
 * **Given** an admin changes a value such as the basic daily limit from 5,000 EGP to 6,000 EGP, **when** the change is saved, **then** new payments use the new value without a redeploy or restart, and payments already in progress are not affected.
 * **Given** an admin enters an invalid value (for example, a negative fee), **when** they try to save it, **then** the system rejects the change with a clear message.
 * **Given** an admin changes a fee or limit value, **when** the change is saved, **then** the change is written to the audit log.
 
-### US-25 (FR-25): Write an audit log for money movements and admin actions
+### FR-25: Write an audit log for money movements and admin actions
 **Priority:** Must  
 *As a compliance officer, I want every money movement and admin action recorded in an audit log, so that we can always see who did what, when and why.*
 * **Given** any money movement (hold, charge, release, refund, top-up, commission), **when** it happens, **then** an audit record is written with who, when, why, and the amount.
 * **Given** an admin adds, edits or disables a biller or changes a fee or limit, **when** the action is done, **then** an audit record is written with the admin's identity and the old and new values.
 * **Given** an audit record exists, **when** anyone tries to edit or delete it, **then** the system does not allow it.
 
-### US-26 (FR-26): Daily reconciliation report
+### FR-26: Daily reconciliation report
 **Priority:** Should  
 *As a support employee, I want the system to compare its payments with the biller's settlement file every night and produce a report, so that I can find and investigate differences.*
 * **Given** a settlement file from a biller is received, **when** the nightly reconciliation runs, **then** the system compares every payment in the file with PayLink's own records and produces a daily report.
 * **Given** the settlement file lists a payment that PayLink has as Failed, **when** the report is produced, **then** the difference is flagged for support to review.
 * **Given** a payment is in the Unknown state, its 3 retries (after 1, 5 and 15 minutes) have finished, and the settlement file has no record of it, **when** the report is produced, **then** the payment becomes Failed, and then Refunded once the hold is released to the wallet.
 
-### US-27 (FR-27): Request a refund of a completed payment
+### FR-27: Request a refund of a completed payment
 **Priority:** Could  
 *As a customer, I want to request a refund of a completed payment, so that I can get my money back if the payment was made by mistake.*
 * **Given** a payment is Completed, **when** the customer requests a refund, **then** a refund request is created with status Pending and waits for support approval, and the payment stays Completed.
@@ -226,7 +226,7 @@ All amounts are exact decimals in EGP. Limits and fees come from configuration.
 * **Given** support rejects the refund request, **when** the rejection is saved, **then** the wallet is not changed and the customer is told the reason.
 * **Given** a payment is Failed, Rejected or Unknown, **when** the customer requests a refund, **then** the request is refused with a clear reason: a Failed payment is refunded automatically when the hold is released, an Unknown payment is never refunded until the system is sure the biller did not receive it, and a Rejected payment never had money held.
 
-### US-28 (FR-28): View daily totals
+### FR-28: View daily totals
 **Priority:** Could  
 *As an admin, I want to view daily totals of payments, fees earned, commissions paid and failures per biller, so that I can follow the business and spot problems.*
 * **Given** payments were made during a day, **when** the admin opens the daily totals, **then** the system shows the number and amount of payments, total fees earned, and total commissions paid for that day.
@@ -272,9 +272,9 @@ All amounts are exact decimals in EGP. Limits and fees come from configuration.
 
 | Priority | Requirements |
 | :--- | :--- |
-| Must | FR-1, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9, FR-10, FR-11, FR-12, FR-13, US-14 (FR-14), US-15 (FR-15), US-16 (FR-16), US-18 (FR-18), US-20 (FR-20), US-22 (FR-22), US-25 (FR-25), NFR-1, NFR-2, NFR-3, NFR-4, NFR-5, NFR-6 |
-| Should | FR-2, US-17 (FR-17), US-19 (FR-19), US-21 (FR-21), US-23 (FR-23), US-24 (FR-24), US-26 (FR-26) |
-| Could | US-27 (FR-27), US-28 (FR-28) |
+| Must | FR-1, FR-3, FR-4, FR-5, FR-6, FR-7, FR-8, FR-9, FR-10, FR-11, FR-12, FR-13, FR-14, FR-15, FR-16, FR-18, FR-20, FR-22, FR-25, NFR-1, NFR-2, NFR-3, NFR-4, NFR-5, NFR-6 |
+| Should | FR-2, FR-17, FR-19, FR-21, FR-23, FR-24, FR-26 |
+| Could | FR-27, FR-28 |
 
 ---
 
@@ -293,15 +293,13 @@ All amounts are exact decimals in EGP. Limits and fees come from configuration.
 | 9 | Which fields are required at Registration? | Name, phone (unique), email, password. |
 | 10 | Which fields does the Transaction history show? | Date, type, amount, reference, status. |
 | 11 | Is held money counted in the balance? | Available and held are shown separately; total = available + held. |
-| 12 | The brief says "more than 5 payments in 60 seconds is blocked". Is the 6th payment rejected, or is the account blocked only after it? (US-19 (velocity rule)) | The 6th payment is Rejected and the account is blocked for 10 minutes. ("More than 5" means the 6th is the first one over the limit, so it must not go through) |
-| 13 | Section 2.5 says Completed is final and Refunded only comes after Failed. How can a customer get a refund of a Completed payment (FR-27)? (US-27 (refund)) | A refund of a Completed payment is a separate refund request with its own ledger entry. The payment stays Completed. (It keeps the lifecycle table intact and keeps the ledger as the only source of balances) |
-| 14 | When a completed payment is refunded, is the service fee refunded too? And is the agent commission taken back? (US-27 (refund)) | The customer is refunded the full amount including the fee, and the agent commission is reversed with a new ledger entry. (A refund because of a mistake should leave the customer and PayLink as if the payment never happened, and the ledger keeps every step visible) |
-| 15 | What happens if TopUpNet sends "success" for a payment that is already Failed or Refunded? (US-14 (callbacks)) | The callback is ignored and logged, and the case is flagged for support in the reconciliation report. (Failed and Refunded are not allowed to change back, and money must not be moved twice) |
-| 16 | The brief says TopUpNet answers "accepted" first. Which state is the payment in while waiting for the callback? (US-14 (callbacks)) | SentToBiller, and it becomes Unknown if no answer comes within the timeout. (It is the only state in section 2.5 that fits, so no new state is added) |
-| 17 | Who pays the service fee when an agent pays for a customer, and whose wallet is charged? (US-17 (agent)) | The customer's wallet is charged the amount plus fee. The agent only earns 40% of the fee. (The brief says the commission is credited to the agent, not that the agent pays) |
-| 18 | Does the daily limit count only Completed payments, or also payments that are held or Unknown? (US-18 (limits)) | Count Completed payments plus payments with money held (FundsHeld, SentToBiller, Unknown). (Otherwise a customer could exceed the limit with several payments in progress) |
-| 19 | Is the daily limit calculated on the amount only, or on amount plus fee? (US-18 (limits)) | Amount only. (The brief calls it a "payment limit" and the fee is PayLink's charge) |
-| 20 | What happens to payments already in progress when support blocks an account? (US-21 (block)) | They continue normally. The block applies only to new payments. (Stopping a payment already sent to a biller could cause an inconsistency) |
-| 21 | How long should the system wait between the 3 notification retries? The brief gives the number of retries but not the delay (US-23 (notification retries)) | Retries happen after 1, 5 and 15 minutes, set in configuration. (It reuses the delays of the biller retries and keeps values out of code) |
-| 22 | When does an Unknown payment that is missing from the settlement file become Failed? (US-26 (reconciliation)) | After the 3 retries (1, 5 and 15 minutes) have finished, at the next reconciliation run. (Section 2.6 says the payment is re-queried 3 times before it waits for reconciliation) |
-| 23 | Do changes to fees and limits affect payments already in progress? (US-24 (config)) | No, only new payments. (The customer must pay the fee that was shown to them in the inquiry) |
+| 12 | The brief says "more than 5 payments in 60 seconds is blocked". Is the 6th payment rejected, or is the account blocked only after it? (FR-19, velocity rule) | The 6th payment is Rejected and the account is blocked for 10 minutes. ("More than 5" means the 6th is the first one over the limit, so it must not go through) |
+| 13 | Section 2.5 says Completed is final and Refunded only comes after Failed. How can a customer get a refund of a Completed payment? (FR-27, refund) | A refund of a Completed payment is a separate refund request with its own ledger entry. The payment stays Completed. (It keeps the lifecycle table intact and keeps the ledger as the only source of balances) |
+| 14 | When a completed payment is refunded, is the service fee refunded too? And is the agent commission taken back? (FR-27, refund) | The customer is refunded the full amount including the fee, and the agent commission is reversed with a new ledger entry. (A refund because of a mistake should leave the customer and PayLink as if the payment never happened, and the ledger keeps every step visible) |
+| 15 | What happens if TopUpNet sends "success" for a payment that is already Failed or Refunded? (FR-14, callbacks) | The callback is ignored and logged, and the case is flagged for support in the reconciliation report. (Failed and Refunded are not allowed to change back, and money must not be moved twice) |
+| 16 | The brief says TopUpNet answers "accepted" first. Which state is the payment in while waiting for the callback? (FR-14, callbacks) | SentToBiller, and it becomes Unknown if no answer comes within the timeout. (It is the only state in section 2.5 that fits, so no new state is added) |
+| 17 | Who pays the service fee when an agent pays for a customer, and whose wallet is charged? (FR-17, agent) | The customer's wallet is charged the amount plus fee. The agent only earns 40% of the fee. (The brief says the commission is credited to the agent, not that the agent pays) |
+| 18 | What happens to payments already in progress when support blocks an account? (FR-21, block) | They continue normally. The block applies only to new payments. (Stopping a payment already sent to a biller could cause an inconsistency) |
+| 19 | How long should the system wait between the 3 notification retries? The brief gives the number of retries but not the delay (FR-23, notification retries) | Retries happen after 1, 5 and 15 minutes, set in configuration. (It reuses the delays of the biller retries and keeps values out of code) |
+| 20 | When does an Unknown payment that is missing from the settlement file become Failed? (FR-26, reconciliation) | After the 3 retries (1, 5 and 15 minutes) have finished, at the next reconciliation run. (Section 2.6 says the payment is re-queried 3 times before it waits for reconciliation) |
+| 21 | Do changes to fees and limits affect payments already in progress? (FR-24, config) | No, only new payments. (The customer must pay the fee that was shown to them in the inquiry) |
