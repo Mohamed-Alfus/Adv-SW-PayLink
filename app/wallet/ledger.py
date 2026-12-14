@@ -1,3 +1,4 @@
+import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -43,6 +44,7 @@ class Wallet:
     def __init__(self, wallet_id: str) -> None:
         self.wallet_id = wallet_id
         self._entries: list[LedgerEntry] = []
+        self._lock = threading.RLock()
 
     @property
     def entries(self) -> tuple[LedgerEntry, ...]:
@@ -62,21 +64,24 @@ class Wallet:
 
     def hold(self, amount: Decimal, payment_id: str) -> LedgerEntry:
         amount = _check_amount(amount)
-        if amount > self.available:
-            raise InsufficientFunds("not enough available balance")
-        return self._add(EntryType.HOLD, amount, -amount, amount, payment_id)
+        with self._lock:
+            if amount > self.available:
+                raise InsufficientFunds("not enough available balance")
+            return self._add(EntryType.HOLD, amount, -amount, amount, payment_id)
 
     def release(self, amount: Decimal, payment_id: str) -> LedgerEntry:
         amount = _check_amount(amount)
-        if amount > self.held:
-            raise InsufficientFunds("not enough held balance")
-        return self._add(EntryType.RELEASE, amount, amount, -amount, payment_id)
+        with self._lock:
+            if amount > self.held:
+                raise InsufficientFunds("not enough held balance")
+            return self._add(EntryType.RELEASE, amount, amount, -amount, payment_id)
 
     def charge(self, amount: Decimal, payment_id: str) -> LedgerEntry:
         amount = _check_amount(amount)
-        if amount > self.held:
-            raise InsufficientFunds("not enough held balance")
-        return self._add(EntryType.CHARGE, amount, ZERO, -amount, payment_id)
+        with self._lock:
+            if amount > self.held:
+                raise InsufficientFunds("not enough held balance")
+            return self._add(EntryType.CHARGE, amount, ZERO, -amount, payment_id)
 
     def _add(
         self,
