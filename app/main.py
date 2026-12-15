@@ -1,9 +1,166 @@
-from fastapi import FastAPI
+from decimal import Decimal
 
-app = FastAPI(title="PayLink", version="0.1.0")
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+
+from app.accounts.service import AccountService, PhoneAlreadyRegistered, Role
+from app.audit.log import AuditLog
+from app.payment_processing.engine import PaymentEngine
+from app.payment_processing.idempotency import IdempotencyConflict, IdempotencyStore
+from app.payment_processing.models import Payment
+
+# TODO: add the imports for these two names (see note in chat):
+#   IdempotencyConflict, idempotency_store
+
+app = FastAPI(title="PayLink", version="0.3.0")
+
+# Initialize services
+audit = AuditLog()
+accounts = AccountService(audit)
+payment_engine = PaymentEngine(accounts, audit)
+idempotency_store = IdempotencyStore()
+# Temporary in-memory storage
+payments = {}
 
 
+# Request models
+class CustomerRequest(BaseModel):
+    name: str
+    phone: str
+    email: str
+    password: str
+
+
+class TopUpRequest(BaseModel):
+    amount: Decimal = Field(gt=0)
+
+
+class PaymentRequest(BaseModel):
+    customer_id: str
+    service_id: str
+    amount: Decimal = Field(gt=0)
+    fee: Decimal = Field(ge=0)
+
+
+# Health endpoint
 @app.get("/health")
-def health() -> dict[str, str]:
-    """Used by docker compose, CI and later by the deployment health check."""
+def health():
     return {"status": "ok"}
+
+
+# Register customer
+@app.post("/customers")
+def register_customer(request: CustomerRequest):
+    try:
+        user = accounts.register(
+            name=request.name,
+            phone=request.phone,
+            email=request.email,
+            password=request.password,
+            role=Role.CUSTOMER,
+        )
+
+        return {
+            "customer_id": user.id,
+            "name": user.name,
+            "phone": user.phone,
+            "message": "Customer registered successfully",
+        }
+
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    except Exception as error:
+        if isinstance(error, PhoneAlreadyRegistered):
+            raise HTTPException(
+                status_code=409, detail="Phone already registered"
+            ) from error
+        raise
+
+
+# View wallet
+@app.get("/wallets/{customer_id}")
+def get_wallet(customer_id: str):
+    try:
+        wallet = accounts.wallet_of(customer_id)
+
+        return {
+            "customer_id": customer_id,
+            "available_balance": str(wallet.available),
+            "held_balance": str(wallet.held),
+        }
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=404, detail="Customer wallet not found"
+        ) from error
+
+
+# Top up wallet (development/testing only)
+@app.post("/wallets/{customer_id}/top-up")
+def top_up_wallet(customer_id: str, request: TopUpRequest):
+    try:
+        wallet = accounts.wallet_of(customer_id)
+
+        entry = wallet.top_up(
+            request.amount,
+            reference=f"TEST-TOPUP-{customer_id}",
+        )
+
+        return {
+            "customer_id": customer_id,
+            "amount_added": str(entry.amount),
+            "available_balance": str(wallet.available),
+            "message": "Wallet funded successfully",
+        }
+
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+# Create payment
+@app.post("/payments")
+def create_payment(
+        request: PaymentRequest,
+        idempotency_key: str = Header(..., alias="Idempotency-Key"),
+):
+    try:
+        request_data = request.model_dump(mode="json")
+
+        payment, duplicate = idempotency_store.execute(
+            customer_id=request.customer_id,
+            key=idempotency_key,
+            request=request_data,
+            payment_factory=lambda: Payment(
+                customer_id=request.customer_id,
+                service_id=request.service_id,
+                amount=request.amount,
+                fee=request.fee,
+            ),
+        )
+
+        if not duplicate:
+            payments[payment.id] = payment
+            payment_engine.process_with_biller(payment)
+
+        return {
+            "payment_id": payment.id,
+            "reference": payment.reference,
+            "status": payment.status,
+            "total": str(payment.total),
+            "duplicate": duplicate,
+        }
+
+    except IdempotencyConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500, detail="Payment processing failed"
+        ) from error
