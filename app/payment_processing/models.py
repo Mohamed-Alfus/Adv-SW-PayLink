@@ -1,8 +1,8 @@
 
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
-import uuid
 
 from app.payment_processing.states import Initiated, PaymentState
 

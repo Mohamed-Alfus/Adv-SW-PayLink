@@ -1,8 +1,8 @@
 
-from enum import StrEnum
+import uuid
 from dataclasses import dataclass
 from decimal import Decimal
-import uuid
+from enum import StrEnum
 
 
 class BillerStatus(StrEnum):

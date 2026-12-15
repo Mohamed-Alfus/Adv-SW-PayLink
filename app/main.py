@@ -106,7 +106,7 @@ def top_up_wallet(customer_id: str, request: TopUpRequest):
             "customer_id": customer_id,
             "amount_added": str(entry.amount),
             "available_balance": str(wallet.available),
-            "message": "Wallet funded successfully",
+            python --version"message": "Wallet funded successfully",
         }
 
     except Exception as error:
