@@ -1,8 +1,7 @@
-
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
-import uuid
 
 from app.payment_processing.states import Initiated, PaymentState
 
@@ -30,17 +29,17 @@ class Payment:
         if not isinstance(self.amount, Decimal):
             raise TypeError("amount must be Decimal")
 
-    if not isinstance(self.fee, Decimal):
-        raise TypeError("fee must be Decimal")
+        if not isinstance(self.fee, Decimal):
+            raise TypeError("fee must be Decimal")
 
-    if not self.amount.is_finite() or not self.fee.is_finite():
-        raise ValueError("amount and fee must be finite")
+        if not self.amount.is_finite() or not self.fee.is_finite():
+            raise ValueError("amount and fee must be finite")
 
-    if self.amount <= Decimal("0.00"):
-        raise ValueError("amount must be greater than zero")
+        if self.amount <= Decimal("0.00"):
+            raise ValueError("amount must be greater than zero")
 
-    if self.fee < Decimal("0.00"):
-        raise ValueError("fee cannot be negative")
+        if self.fee < Decimal("0.00"):
+            raise ValueError("fee cannot be negative")
 
     @property
     def total(self):

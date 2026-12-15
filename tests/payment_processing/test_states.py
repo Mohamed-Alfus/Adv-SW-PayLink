@@ -1,15 +1,14 @@
 
-import pytest
 
 from app.payment_processing.states import (
-    Initiated,
-    FundsHeld,
-    SentToBiller,
     Completed,
     Failed,
-    Unknown,
-    Rejected,
+    FundsHeld,
+    Initiated,
     Refunded,
+    Rejected,
+    SentToBiller,
+    Unknown,
 )
 
 
