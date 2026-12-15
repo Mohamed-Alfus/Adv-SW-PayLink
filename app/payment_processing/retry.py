@@ -47,7 +47,7 @@ class RetryCommand:
             self.payment.next_retry_at = None
             return "RECONCILIATION_REQUIRED"
 
-        delay = RETRY_DELAYS[self.payment.retry_count]
+        delay = RETRY_DELAYS[self.payment.retry_count - 1]
 
         self.payment.next_retry_at = (
                 now + timedelta(minutes=delay)
