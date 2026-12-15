@@ -1,14 +1,9 @@
-
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
-from app.payment_processing.retry import (
-    RetryCommand,
-    RETRY_DELAYS,
-    MAX_RETRIES,
-)
+from app.payment_processing.retry import MAX_RETRIES, RetryCommand
 
 
 class FakeEngine:
@@ -74,7 +69,6 @@ def test_unknown_result_increases_retry_count():
     assert result == "UNKNOWN"
     assert payment.retry_count == 1
     assert payment.next_retry_at is not None
-
 
 
 def test_retry_uses_expected_delay_after_first_unknown():

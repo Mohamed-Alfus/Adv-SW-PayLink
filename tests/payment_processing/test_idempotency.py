@@ -1,9 +1,8 @@
-
 import pytest
 
 from app.payment_processing.idempotency import (
-    IdempotencyStore,
     IdempotencyConflict,
+    IdempotencyStore,
 )
 
 
