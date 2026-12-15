@@ -1,13 +1,16 @@
-
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
 from decimal import Decimal
 
-from app.payment_processing.models import Payment
-from app.payment_processing.engine import PaymentEngine
-from app.audit.log import AuditLog
-from app.accounts.service import AccountService, Role
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
 
+from app.accounts.service import AccountService, PhoneAlreadyRegistered, Role
+from app.audit.log import AuditLog
+from app.payment_processing.engine import PaymentEngine
+from app.payment_processing.idempotency import IdempotencyConflict, IdempotencyStore
+from app.payment_processing.models import Payment
+
+# TODO: add the imports for these two names (see note in chat):
+#   IdempotencyConflict, idempotency_store
 
 app = FastAPI(title="PayLink", version="0.3.0")
 
@@ -15,7 +18,7 @@ app = FastAPI(title="PayLink", version="0.3.0")
 audit = AuditLog()
 accounts = AccountService(audit)
 payment_engine = PaymentEngine(accounts, audit)
-
+idempotency_store = IdempotencyStore()
 # Temporary in-memory storage
 payments = {}
 
@@ -65,13 +68,13 @@ def register_customer(request: CustomerRequest):
         }
 
     except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error))
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
     except Exception as error:
-        from app.accounts.service import PhoneAlreadyRegistered
-
         if isinstance(error, PhoneAlreadyRegistered):
-            raise HTTPException(status_code=409, detail="Phone already registered")
+            raise HTTPException(
+                status_code=409, detail="Phone already registered"
+            ) from error
         raise
 
 
@@ -87,8 +90,10 @@ def get_wallet(customer_id: str):
             "held_balance": str(wallet.held),
         }
 
-    except Exception:
-        raise HTTPException(status_code=404, detail="Customer wallet not found")
+    except Exception as error:
+        raise HTTPException(
+            status_code=404, detail="Customer wallet not found"
+        ) from error
 
 
 # Top up wallet (development/testing only)
@@ -106,11 +111,11 @@ def top_up_wallet(customer_id: str, request: TopUpRequest):
             "customer_id": customer_id,
             "amount_added": str(entry.amount),
             "available_balance": str(wallet.available),
-            python --version"message": "Wallet funded successfully",
+            "message": "Wallet funded successfully",
         }
 
     except Exception as error:
-        raise HTTPException(status_code=400, detail=str(error))
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 # Create payment
@@ -147,13 +152,15 @@ def create_payment(
         }
 
     except IdempotencyConflict as error:
-        raise HTTPException(status_code=409, detail=str(error))
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
     except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error))
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
     except HTTPException:
         raise
 
-    except Exception:
-        raise HTTPException(status_code=500, detail="Payment processing failed")
+    except Exception as error:
+        raise HTTPException(
+            status_code=500, detail="Payment processing failed"
+        ) from error
