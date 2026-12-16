@@ -1,4 +1,5 @@
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 from app.billers.mock_biller import BillerStatus, MockBiller
@@ -12,13 +13,28 @@ from app.payment_processing.states import (
 )
 from app.wallet.ledger import InsufficientFunds
 
+BILLER_TIMEOUT_SECONDS = 12
+
+# Shared executor for biller calls.
+_BILLER_EXECUTOR = ThreadPoolExecutor(max_workers=10)
+
 
 class PaymentEngine:
 
-    def __init__(self, accounts, audit, biller=None):
+    def __init__(
+            self,
+            accounts,
+            audit,
+            biller=None,
+            timeout_seconds=BILLER_TIMEOUT_SECONDS,
+    ):
+        if timeout_seconds <= 0:
+            raise ValueError("Timeout must be positive")
+
         self.accounts = accounts
         self.audit = audit
         self.biller = biller or MockBiller()
+        self.timeout_seconds = timeout_seconds
 
     def _transition(self, payment, new_state):
 
@@ -79,7 +95,6 @@ class PaymentEngine:
         return payment
 
     def send_to_biller(self, payment):
-
         self._transition(payment, SentToBiller())
         return payment
 
@@ -91,7 +106,6 @@ class PaymentEngine:
             raise ValueError("Payment cannot be completed")
 
         wallet = self.accounts.wallet_of(payment.customer_id)
-
         wallet.charge(payment.total, payment.id)
 
         self._transition(payment, Completed())
@@ -126,7 +140,6 @@ class PaymentEngine:
             raise ValueError("Payment cannot be failed")
 
         wallet = self.accounts.wallet_of(payment.customer_id)
-
         wallet.release(payment.total, payment.id)
 
         payment.failure_reason = reason
@@ -159,7 +172,7 @@ class PaymentEngine:
                 "Biller confirmed payment was not received",
             )
 
-        # No definite response: keep funds held.
+        # Uncertain result: funds remain held.
         return payment
 
     def process_with_biller(self, payment, fraud_passed=True):
@@ -173,15 +186,21 @@ class PaymentEngine:
         # Step 2: Send payment to biller.
         self.send_to_biller(payment)
 
-        # Step 3: Contact mock biller.
+        # Step 3: Call biller with a real deadline.
+        future = _BILLER_EXECUTOR.submit(
+            self.biller.pay,
+            payment_id=payment.id,
+            service_id=payment.service_id,
+            amount=payment.total,
+        )
+
         try:
-            response = self.biller.pay(
-                payment_id=payment.id,
-                service_id=payment.service_id,
-                amount=payment.total,
+            response = future.result(
+                timeout=self.timeout_seconds
             )
 
         except (TimeoutError, ConnectionError):
+            # Do not release funds: biller result is uncertain.
             self.mark_unknown(payment)
             return payment
 

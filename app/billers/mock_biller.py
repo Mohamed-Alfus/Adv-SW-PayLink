@@ -11,6 +11,9 @@ class BillerStatus(StrEnum):
     UNKNOWN = "UNKNOWN"
 
 
+BILLER_TIMEOUT_SECONDS = 12
+
+
 @dataclass
 class BillerResponse:
     transaction_id: str
@@ -20,8 +23,9 @@ class BillerResponse:
 
 class MockBiller:
 
-    def __init__(self):
+    def __init__(self, timeout_seconds=BILLER_TIMEOUT_SECONDS):
         self.transactions = {}
+        self.timeout_seconds = timeout_seconds
 
     def pay(
             self,
@@ -47,7 +51,6 @@ class MockBiller:
             )
 
         self.transactions[payment_id] = response
-
         return response
 
     def check_status(self, payment_id: str):

@@ -1,4 +1,4 @@
-
+import time
 from decimal import Decimal
 
 import pytest
@@ -227,3 +227,25 @@ def test_payment_transition_is_audited(setup):
     assert "PAYMENT_STATE_CHANGED" in actions
     assert "PAYMENT_FUNDS_HELD" in actions
     assert "PAYMENT_CHARGED" in actions
+
+class SlowBiller:
+    def pay(self, payment_id, service_id, amount):
+        time.sleep(0.1)
+        raise TimeoutError("Biller response timed out")
+
+
+def test_slow_biller_exceeds_timeout(setup):
+    audit, accounts, wallet, customer, payment = setup
+
+    engine = PaymentEngine(
+        accounts,
+        audit,
+        SlowBiller(),
+        timeout_seconds=0.01,
+    )
+
+    engine.process_with_biller(payment)
+
+    assert payment.status == "Unknown"
+    assert wallet.available == Decimal("395.00")
+    assert wallet.held == Decimal("105.00")
