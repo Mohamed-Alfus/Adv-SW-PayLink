@@ -1,4 +1,3 @@
-
 from decimal import Decimal
 
 from fastapi import FastAPI, Header, HTTPException
@@ -16,7 +15,6 @@ from app.payment_processing.idempotency import (
     IdempotencyStore,
 )
 from app.payment_processing.models import Payment
-
 
 app = FastAPI(title="PayLink", version="0.4.0")
 
@@ -135,11 +133,11 @@ def top_up_wallet(customer_id: str, request: TopUpRequest):
 # Create payment with idempotency protection
 @app.post("/payments")
 def create_payment(
-        request: PaymentRequest,
-        idempotency_key: str = Header(
-            ...,
-            alias="Idempotency-Key",
-        ),
+    request: PaymentRequest,
+    idempotency_key: str = Header(
+        ...,
+        alias="Idempotency-Key",
+    ),
 ):
     try:
         if accounts.is_blocked(request.customer_id):

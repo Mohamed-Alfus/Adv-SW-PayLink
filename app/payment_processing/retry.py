@@ -1,4 +1,3 @@
-
 from datetime import UTC, datetime, timedelta
 
 RETRY_DELAYS = [1, 5, 15]
@@ -20,10 +19,7 @@ class RetryCommand:
 
         now = datetime.now(UTC)
 
-        if (
-                self.payment.next_retry_at is not None
-                and now < self.payment.next_retry_at
-        ):
+        if self.payment.next_retry_at is not None and now < self.payment.next_retry_at:
             return "NOT_DUE"
 
         result = self.status_checker(self.payment)

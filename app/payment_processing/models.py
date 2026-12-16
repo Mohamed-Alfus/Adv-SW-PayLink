@@ -14,9 +14,7 @@ class Payment:
     fee: Decimal
     agent_id: str | None = None
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    reference: str = field(
-        default_factory=lambda: f"PAY-{uuid.uuid4().hex[:12].upper()}"
-    )
+    reference: str = field(default_factory=lambda: f"PAY-{uuid.uuid4().hex[:12].upper()}")
     state: PaymentState = field(default_factory=Initiated)
     failure_reason: str | None = None
     retry_count: int = 0

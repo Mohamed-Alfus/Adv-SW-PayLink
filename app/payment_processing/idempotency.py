@@ -1,4 +1,3 @@
-
 import hashlib
 import json
 import threading
@@ -8,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 class IdempotencyConflict(Exception):
     """Raised when the same key is used with different request data."""
+
     pass
 
 
@@ -27,20 +27,10 @@ class IdempotencyStore:
         self.lock = threading.RLock()
 
     def _hash_request(self, request: dict) -> str:
-        content = json.dumps(
-            request,
-            sort_keys=True,
-            default=str
-        )
+        content = json.dumps(request, sort_keys=True, default=str)
         return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
-    def execute(
-            self,
-            customer_id: str,
-            key: str,
-            request: dict,
-            payment_factory
-    ):
+    def execute(self, customer_id: str, key: str, request: dict, payment_factory):
         if not key or not key.strip():
             raise ValueError("Idempotency key is required")
 
@@ -54,8 +44,7 @@ class IdempotencyStore:
             if record and record.expires_at > now:
                 if record.request_hash != request_hash:
                     raise IdempotencyConflict(
-                        "This idempotency key was already used "
-                        "with different request data."
+                        "This idempotency key was already used " "with different request data."
                     )
 
                 return record.payment, True
@@ -67,7 +56,7 @@ class IdempotencyStore:
                 key=key,
                 request_hash=request_hash,
                 payment=payment,
-                expires_at=now + self.ttl
+                expires_at=now + self.ttl,
             )
 
             return payment, False

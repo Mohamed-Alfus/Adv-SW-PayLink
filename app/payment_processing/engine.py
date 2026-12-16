@@ -1,5 +1,4 @@
-
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 from app.billers.mock_biller import BillerStatus, MockBiller
@@ -13,7 +12,6 @@ from app.payment_processing.states import (
 )
 from app.wallet.ledger import InsufficientFunds
 
-
 BILLER_TIMEOUT_SECONDS = 12
 
 # Shared executor for biller calls.
@@ -21,13 +19,12 @@ _BILLER_EXECUTOR = ThreadPoolExecutor(max_workers=10)
 
 
 class PaymentEngine:
-
     def __init__(
-            self,
-            accounts,
-            audit,
-            biller=None,
-            timeout_seconds=BILLER_TIMEOUT_SECONDS,
+        self,
+        accounts,
+        audit,
+        biller=None,
+        timeout_seconds=BILLER_TIMEOUT_SECONDS,
     ):
         if timeout_seconds <= 0:
             raise ValueError("Timeout must be positive")
@@ -38,11 +35,8 @@ class PaymentEngine:
         self.timeout_seconds = timeout_seconds
 
     def _transition(self, payment, new_state):
-
         if not payment.state.can_transition_to(new_state):
-            raise ValueError(
-                f"Invalid transition: {payment.status} -> {new_state.name}"
-            )
+            raise ValueError(f"Invalid transition: {payment.status} -> {new_state.name}")
 
         old_status = payment.status
 
@@ -60,7 +54,6 @@ class PaymentEngine:
         )
 
     def start_payment(self, payment, fraud_passed=True):
-
         if payment.status != "Initiated":
             raise ValueError("Payment has already been started")
 
@@ -100,7 +93,6 @@ class PaymentEngine:
         return payment
 
     def complete_payment(self, payment):
-
         if payment.status not in ("SentToBiller", "Unknown"):
             if payment.status == "Completed":
                 return payment
@@ -124,17 +116,13 @@ class PaymentEngine:
         return payment
 
     def mark_unknown(self, payment):
-
         self._transition(payment, Unknown())
 
-        payment.next_retry_at = (
-                datetime.now(UTC) + timedelta(minutes=1)
-        )
+        payment.next_retry_at = datetime.now(UTC) + timedelta(minutes=1)
 
         return payment
 
     def fail_payment(self, payment, reason):
-
         if payment.status not in ("SentToBiller", "Unknown"):
             if payment.status == "Failed":
                 return payment
@@ -160,7 +148,6 @@ class PaymentEngine:
         return payment
 
     def recover_unknown(self, payment, biller_result):
-
         if payment.status != "Unknown":
             raise ValueError("Payment is not Unknown")
 
@@ -177,7 +164,6 @@ class PaymentEngine:
         return payment
 
     def process_with_biller(self, payment, fraud_passed=True):
-
         # Step 1: Reserve customer funds.
         self.start_payment(payment, fraud_passed)
 
@@ -196,9 +182,7 @@ class PaymentEngine:
         )
 
         try:
-            response = future.result(
-                timeout=self.timeout_seconds
-            )
+            response = future.result(timeout=self.timeout_seconds)
 
         except (TimeoutError, ConnectionError):
             # Do not release funds: biller result is uncertain.
