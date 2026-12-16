@@ -8,6 +8,7 @@ from app.accounts.service import (
     PhoneAlreadyRegistered,
     Role,
 )
+from app.api.module_a import build_router
 from app.audit.log import AuditLog
 from app.payment_processing.engine import PaymentEngine
 from app.payment_processing.idempotency import (
@@ -221,3 +222,6 @@ def get_payment(payment_id: str):
         "status": payment.status,
         "failure_reason": payment.failure_reason,
     }
+
+
+app.include_router(build_router(accounts, audit))
