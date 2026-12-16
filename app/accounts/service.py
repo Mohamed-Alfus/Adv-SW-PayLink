@@ -76,6 +76,7 @@ class AccountService:
         email: str,
         password: str,
         role: Role = Role.CUSTOMER,
+        user_id: str | None = None,
     ) -> User:
         if not (name and phone and email and password):
             raise ValueError("name, phone, email and password are required")
@@ -84,7 +85,7 @@ class AccountService:
         if any(u.phone == phone for u in self._users.values()):
             raise PhoneAlreadyRegistered(phone)
         user = User(
-            id=str(uuid.uuid4()),
+            id=user_id or str(uuid.uuid4()),
             name=name,
             phone=phone,
             email=email,

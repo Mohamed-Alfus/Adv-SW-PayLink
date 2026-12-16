@@ -4,6 +4,7 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app.accounts.service import AccountService, PhoneAlreadyRegistered, Role
+from app.api.module_a import build_router
 from app.audit.log import AuditLog
 from app.payment_processing.engine import PaymentEngine
 from app.payment_processing.idempotency import IdempotencyConflict, IdempotencyStore
@@ -164,3 +165,6 @@ def create_payment(
         raise HTTPException(
             status_code=500, detail="Payment processing failed"
         ) from error
+
+
+app.include_router(build_router(accounts, audit))
