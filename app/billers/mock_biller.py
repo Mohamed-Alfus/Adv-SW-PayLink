@@ -1,4 +1,3 @@
-
 import uuid
 from dataclasses import dataclass
 from decimal import Decimal
@@ -22,18 +21,16 @@ class BillerResponse:
 
 
 class MockBiller:
-
     def __init__(self, timeout_seconds=BILLER_TIMEOUT_SECONDS):
         self.transactions = {}
         self.timeout_seconds = timeout_seconds
 
     def pay(
-            self,
-            payment_id: str,
-            service_id: str,
-            amount: Decimal,
+        self,
+        payment_id: str,
+        service_id: str,
+        amount: Decimal,
     ) -> BillerResponse:
-
         if payment_id in self.transactions:
             return self.transactions[payment_id]
 

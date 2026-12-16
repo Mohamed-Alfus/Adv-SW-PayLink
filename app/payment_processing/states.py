@@ -1,4 +1,3 @@
-
 class PaymentState:
     name = "Unknown"
     allowed_transitions = ()

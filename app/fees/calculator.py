@@ -64,9 +64,7 @@ class FeeCalculator:
 
         commission = ZERO
         if by_agent:
-            commission = (fee * self._commission_rate).quantize(
-                TWO_PLACES, rounding=ROUND_HALF_UP
-            )
+            commission = (fee * self._commission_rate).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
         return Quote(
             amount=amount,
             fee=fee,
