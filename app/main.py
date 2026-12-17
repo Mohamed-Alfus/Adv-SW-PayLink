@@ -10,6 +10,8 @@ from app.accounts.service import (
 )
 from app.api.module_a import build_router
 from app.audit.log import AuditLog
+from app.billers.callbacks import CallbackHandler, build_callbacks_router
+from app.billers.wiring import build_biller_from_env
 from app.payment_processing.engine import PaymentEngine
 from app.payment_processing.idempotency import (
     IdempotencyConflict,
@@ -23,7 +25,7 @@ app = FastAPI(title="PayLink", version="0.4.0")
 # Initialize services
 audit = AuditLog()
 accounts = AccountService(audit)
-payment_engine = PaymentEngine(accounts, audit)
+payment_engine = PaymentEngine(accounts, audit, biller=build_biller_from_env())
 idempotency_store = IdempotencyStore()
 
 # Temporary in-memory storage
@@ -225,3 +227,6 @@ def get_payment(payment_id: str):
 
 
 app.include_router(build_router(accounts, audit))
+
+callback_handler = CallbackHandler(payment_engine, payments.get)
+app.include_router(build_callbacks_router(callback_handler))

@@ -8,6 +8,8 @@ class BillerStatus(StrEnum):
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
     UNKNOWN = "UNKNOWN"
+    PENDING = "PENDING"
+   
 
 
 BILLER_TIMEOUT_SECONDS = 12
