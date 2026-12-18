@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from app.audit.log import AuditLog
-from app.events.bus import DomainEvent, EventBus, PAYMENT_COMPLETED, PAYMENT_FAILED
+from app.events.bus import PAYMENT_COMPLETED, PAYMENT_FAILED, DomainEvent, EventBus
 from app.notifications.models import NotificationStatus
 from app.notifications.service import NotificationService
 

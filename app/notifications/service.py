@@ -5,10 +5,10 @@ from typing import Protocol
 
 from app.audit.log import AuditLog
 from app.events.bus import (
-    DomainEvent,
-    EventBus,
     PAYMENT_COMPLETED,
     PAYMENT_FAILED,
+    DomainEvent,
+    EventBus,
 )
 from app.notifications.models import Channel, Notification, NotificationStatus
 
