@@ -19,11 +19,52 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql+psycopg://paylink:paylink_dev_password@db:5432/paylink
+      BILLER_MODE: live
+      ELECTROCO_URL: http://electroco-mock:9001
+      ELECTROCO_SECRET: dev-secret
+      AQUACO_URL: http://aquaco-mock:9002
+      TOPUPNET_URL: http://topupnet-mock:9003
+      TOPUPNET_CALLBACK_URL: http://app:8000/callbacks/topupnet
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      electroco-mock:
+        condition: service_started
+      aquaco-mock:
+        condition: service_started
+      topupnet-mock:
+        condition: service_started
+
+  electroco-mock:
+    build:
+      context: .
+      dockerfile: mock_billers/Dockerfile
+    command: uvicorn mock_billers.electroco:app --host 0.0.0.0 --port 9001
+    environment:
+      ELECTROCO_SECRET: dev-secret
+    ports:
+      - "9001:9001"
+
+  aquaco-mock:
+    build:
+      context: .
+      dockerfile: mock_billers/Dockerfile
+    command: uvicorn mock_billers.aquaco:app --host 0.0.0.0 --port 9002
+    environment:
+      AQUACO_LATENCY_MIN: "2"
+      AQUACO_LATENCY_MAX: "4"
+    ports:
+      - "9002:9002"
+
+  topupnet-mock:
+    build:
+      context: .
+      dockerfile: mock_billers/Dockerfile
+    command: uvicorn mock_billers.topupnet:app --host 0.0.0.0 --port 9003
+    ports:
+      - "9003:9003"
 
 volumes:
   pgdata:

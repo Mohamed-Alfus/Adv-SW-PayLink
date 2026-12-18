@@ -174,12 +174,16 @@ class PaymentEngine:
         self.send_to_biller(payment)
 
         # Step 3: Call biller with a real deadline.
-        future = _BILLER_EXECUTOR.submit(
-            self.biller.pay,
-            payment_id=payment.id,
-            service_id=payment.service_id,
-            amount=payment.total,
-        )
+        # The biller is paid the bill amount only; the fee is PayLink's own income.
+        biller_args = {
+            "payment_id": payment.id,
+            "service_id": payment.service_id,
+            "amount": payment.amount,
+        }
+        if payment.request_fields:
+            biller_args["fields"] = payment.request_fields
+
+        future = _BILLER_EXECUTOR.submit(self.biller.pay, **biller_args)
 
         try:
             response = future.result(timeout=self.timeout_seconds)
@@ -199,6 +203,11 @@ class PaymentEngine:
 
         if response.status == BillerStatus.UNKNOWN:
             self.mark_unknown(payment)
+            return payment
+
+        if response.status == BillerStatus.PENDING:
+            # Asynchronous biller (TopUpNet): stay SentToBiller until the callback arrives.
+            payment.biller_transaction_id = response.transaction_id
             return payment
 
         raise ValueError("Unexpected biller response")
