@@ -9,30 +9,61 @@ from app.accounts.service import (
     Role,
 )
 from app.api.module_a import build_router
+from app.api.module_d import build_router as build_module_d_router
 from app.audit.log import AuditLog
 from app.billers.callbacks import CallbackHandler, build_callbacks_router
 from app.billers.wiring import build_biller_from_env
+from app.events.bus import (
+    PAYMENT_COMPLETED,
+    PAYMENT_FAILED,
+    DomainEvent,
+    EventBus,
+)
+from app.notifications.models import Channel
+from app.notifications.service import NotificationService
 from app.payment_processing.engine import PaymentEngine
 from app.payment_processing.idempotency import (
     IdempotencyConflict,
     IdempotencyStore,
 )
 from app.payment_processing.models import Payment
+from app.reconciliation.service import ReconciliationService
 
 app = FastAPI(title="PayLink", version="0.4.0")
 
 
-# Initialize services
+
 audit = AuditLog()
 accounts = AccountService(audit)
 payment_engine = PaymentEngine(accounts, audit, biller=build_biller_from_env())
 idempotency_store = IdempotencyStore()
 
-# Temporary in-memory storage
 payments = {}
 
 
-# Request models
+event_bus = EventBus()
+
+
+class ConsoleNotificationProvider:
+    def send(self, channel: Channel, user_id: str, message: str) -> bool:
+        print(f"[{channel}] to {user_id}: {message}")
+        return True
+
+
+notification_service = NotificationService(
+    provider=ConsoleNotificationProvider(),
+    audit=audit,
+    bus=event_bus,
+)
+
+reconciliation_service = ReconciliationService(
+    payments_provider=lambda: list(payments.values()),
+    engine=payment_engine,
+    audit=audit,
+    bus=event_bus,
+)
+
+
 class CustomerRequest(BaseModel):
     name: str
     phone: str
@@ -51,13 +82,11 @@ class PaymentRequest(BaseModel):
     fee: Decimal = Field(ge=0)
 
 
-# Health endpoint
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
 
-# Register customer
 @app.post("/customers")
 def register_customer(request: CustomerRequest):
     try:
@@ -89,7 +118,6 @@ def register_customer(request: CustomerRequest):
         ) from error
 
 
-# View wallet
 @app.get("/wallets/{customer_id}")
 def get_wallet(customer_id: str):
     try:
@@ -108,7 +136,6 @@ def get_wallet(customer_id: str):
         ) from error
 
 
-# Top up wallet (development/testing only)
 @app.post("/wallets/{customer_id}/top-up")
 def top_up_wallet(customer_id: str, request: TopUpRequest):
     try:
@@ -133,7 +160,6 @@ def top_up_wallet(customer_id: str, request: TopUpRequest):
         ) from error
 
 
-# Create payment with idempotency protection
 @app.post("/payments")
 def create_payment(
     request: PaymentRequest,
@@ -166,6 +192,26 @@ def create_payment(
         if not duplicate:
             payments[payment.id] = payment
             payment_engine.process_with_biller(payment)
+
+            # Publish domain events for Module D (Notifications & Reconciliation)
+            if payment.status == "Completed":
+                event_bus.publish(
+                    DomainEvent(
+                        PAYMENT_COMPLETED,
+                        {"customer_id": payment.customer_id, "payment_id": payment.id},
+                    )
+                )
+            elif payment.status == "Failed":
+                event_bus.publish(
+                    DomainEvent(
+                        PAYMENT_FAILED,
+                        {
+                            "customer_id": payment.customer_id,
+                            "payment_id": payment.id,
+                            "failure_reason": payment.failure_reason or "unknown",
+                        },
+                    )
+                )
 
         return {
             "payment_id": payment.id,
@@ -202,7 +248,6 @@ def create_payment(
         ) from error
 
 
-# Get payment
 @app.get("/payments/{payment_id}")
 def get_payment(payment_id: str):
     payment = payments.get(payment_id)
@@ -227,6 +272,8 @@ def get_payment(payment_id: str):
 
 
 app.include_router(build_router(accounts, audit))
+
+app.include_router(build_module_d_router(reconciliation_service, notification_service))
 
 callback_handler = CallbackHandler(payment_engine, payments.get)
 app.include_router(build_callbacks_router(callback_handler))
