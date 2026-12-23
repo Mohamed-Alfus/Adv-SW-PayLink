@@ -34,3 +34,91 @@
 | 2026-12-17 | Malaz | Implementation | Claude Sonnet 5.5 | Role: Backend developer. Context: TopUpNet answers "accepted" and calls back later. Constraints: duplicates ignored, concurrent callbacks apply once. Output format: handler, FastAPI route, tests. | A callback handler with a lock, an endpoint, and tests for duplicate, concurrent, late and failed callbacks. | I verified callbacks through pytest tests/billers/test_callbacks.py — duplicate, concurrent, late and failed callback tests all pass. | Accepted: Behaviour matches the brief; the payment stays in SentToBiller until the callback. |
 | 2026-12-17 | Malaz | Change request | Claude Sonnet 5.5 | Role: Backend developer. Context: ElectroCo API v2 (camelCase, piasters, signed requests). Constraints: change only the ElectroCo integration. Output format: modified files. | New adapter and mock with HMAC signing and piaster conversion; 5 files changed. | I manually compared the changed files: electroco adapter, electroco mock, electroco test, config, registry. | Fixed: I made the test protocol-independent (/admin/amounts), so the final diff touches only ElectroCo files and configuration. |
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+Q1. Design pattern (pick one, know it cold)
+Best pick: Adapter + Factory (C) or Strategy (A). Give both in one breath if asked, then go deep on one.
+
+Adapter + Factory — app/billers/base.py (BillerAdapter protocol), app/billers/factory.py (BillerAdapterFactory.register/for_biller), app/billers/gateway.py (BillerGateway), concrete ElectroCoAdapter, AquaCoAdapter, TopUpNetAdapter.
+
+Problem solved: each biller has a different protocol (JSON/XML/async, piasters vs EGP, HMAC signing, different error codes). Payment Processing must not know any of that.
+
+Without it: if biller == "AquaCo": ... branches inside PaymentEngine; adding a biller or ElectroCo v2 would edit the engine and break everything. NFR-4 says adding a biller must touch only the biller module + config.
+
+Proof: test_new_biller_is_added_without_changing_existing_modules (tests/test_gateway.py) registers InternetCoAdapter + one route and pays without touching the engine. Adding a biller = new app/billers/<name>/adapter.py + one line in registry.py + one line in config.py (SERVICE_ROUTES).
+
+Strategy — app/fees/strategies.py (FeeStrategy, FixedFee, PercentageFee, TieredFee), app/fees/calculator.py (FeeCalculator, FeePolicy, Promotion).
+Chain of Responsibility — app/fraud/chain.py (FraudChain, AccountBlockedRule, SingleAmountRule, DailyLimitRule, VelocityRule).
+Observer (yours) — app/events/bus.py (EventBus, DomainEvent) for notifications/reconciliation.
+
+Q2. Biller timeout (ElectroCo > 10s) — step by step
+PaymentEngine.process_with_biller (app/payment_processing/engine.py) submits self.biller.pay(...) to _BILLER_EXECUTOR and calls future.result(timeout=self.timeout_seconds) (10s for live billers, BillerSettings.timeout_seconds in app/billers/config.py).
+
+The adapter's httpx client also has timeout → raises BillerTimeout; BillerGateway.pay (app/billers/gateway.py) converts it to TimeoutError (and BillerUnavailable → ConnectionError).
+
+Engine catches (TimeoutError, ConnectionError) → calls mark_unknown(payment): state SentToBiller → Unknown, sets next_retry_at = now + 1 min.
+
+Money: the hold (wallet.hold(total, payment.id)) is not released. available stays reduced, held stays amount+fee. Never auto-refunded — because the biller may have received it; refunding then would risk paying twice.
+
+Customer gets "being processed" (not failed). RetryCommand (app/payment_processing/retry.py) re-queries biller at 1, 5, 15 minutes (RETRY_DELAYS = [1, 5, 15], MAX_RETRIES = 3):
+
+COMPLETED → recover_unknown(p, True) → charge → Completed.
+
+FAILED → recover_unknown(p, False) → release hold → Failed → Refunded.
+
+UNKNOWN → increment retry_count, schedule next; after 3rd → RECONCILIATION_REQUIRED (next_retry_at=None).
+
+If still unresolved after 3 retries, nightly Reconciliation (app/reconciliation/service.py) checks the settlement file: if missing → fail_payment → Failed → hold released → Refunded. If settlement says paid → support flags it.
+
+Note: engine timeout constant is BILLER_TIMEOUT_SECONDS = 12 in some tests, but live config is 10.0s (config.py) and smoke_live.py shows the 12s delay → Unknown.
+
+States: Initiated → FundsHeld → SentToBiller → Unknown → (Completed | Failed → Refunded).
+Money: held until resolved; released only when biller confirmed failure or reconciliation proves no payment.
+
+Q3. Message broker / event bus
+No external broker (no RabbitMQ/Kafka). We used a synchronous in-process EventBus (app/events/bus.py: EventBus.subscribe/publish, DomainEvent(name, payload, occurred_at)). This follows ADR 0002 (docs/adr/0002-how-modules-communicate.md): synchronous payment path (Option A, direct BillerGateway calls) so a hold never waits on a message; events reserved only for what the brief asks to evolve — Notifications and Reconciliation.
+
+Events: PAYMENT_COMPLETED, PAYMENT_FAILED, PAYMENT_UNKNOWN, CALLBACK_FLAGGED (constants in bus.py). Published in app/main.py after process_with_biller for Completed/Failed (and by CallbackHandler path for flagged callbacks).
+
+Receivers: NotificationService (app/notifications/service.py, subscribes to PAYMENT_COMPLETED / PAYMENT_FAILED), ReconciliationService (app/reconciliation/service.py, subscribes to CALLBACK_FLAGGED).
+
+Why not straight away in the request: notifications can fail/slow (SMS provider down — hard case 5) and must retry at 1/5/15 min without blocking or changing payment state (FR-22/23); reconciliation is a nightly batch. Decoupling keeps the money path synchronous and fast.
+
+If receiver crashes mid-way: currently in-process, so a receiver exception would propagate — in production with a broker (e.g., RabbitMQ) the message stays unacked and is redelivered (at-least-once); handlers must be idempotent (e.g., notifications keyed by payment_id, reconciliation re-runnable). Notification state changes are audited (NOTIFICATION_SENT/NOTIFICATION_UNDELIVERED). Payment state is already committed before publish, so a crash never loses money state.
+
+Honest caveat: EventBus is synchronous/in-memory; swapping to a broker later only changes bus.py/main wiring, not billers module (per ADR 0002 consequences).
+
+Q4. Pipeline and deployment
+File: .github/workflows/ci.yml.
+
+Every push/PR: job build-lint-test on ubuntu-latest, Python 3.12, pip cache on requirements-dev.txt → install deps → ruff check . → pytest --cov=app --cov-report=term-missing --cov-report=xml (NFR-6: coverage ≥70% on domain logic). Then job docker-build (needs build-lint-test): docker build -t paylink-app ., docker compose up -d --build, poll http://localhost:8000/health up to 20×3s, docker compose logs on failure, docker compose down -v always.
+
+Main branch extra: same workflow triggers on push and PR; merging to main is gated by required checks. (If asked what should be extra: build/push image with tag, deploy, smoke test scripts/smoke_live.py.) Be honest: "currently main runs the same build-lint-test + docker-build gate; deployment is docker compose." If TA expects "deploy on main", say the extension point is a deploy job after docker-build using image tag; rollback = redeploy previous image tag / git revert + re-run pipeline.
+
+Health check: GET /health → {"status":"ok"} (app/main.py), also Postgres healthcheck in docker-compose.yml (pg_isready -U paylink -d paylink, depends_on: condition: service_healthy), and mock billers on 9001/9002/9003. scripts/smoke_live.py exercises ElectroCo/AquaCo/TopUpNet end-to-end.
+
+Rollback: previous Docker image tag / previous commit on main (redeploy old image), or git revert the merge commit → CI rebuilds. DB migrations via Alembic should be backward-compatible (expand/contract) — mention this.
+
+Q5. AI answer you fixed (from prompt-log.md / pattern notes)
+Pick any one — best two:
+
+adapter-factory.md critique #1/#2: AI's first BillerAdapter contract pay(reference, amount, fields) didn't match the existing engine call pay(payment_id, service_id, amount) → fixed by adding thin BillerGateway with engine's signature instead of rewriting engine. Also AI/engine originally sent payment.total (amount+fee) to biller; AquaCo rejects above bill amount and fee is PayLink income → fixed to send payment.amount; test test_biller_receives_bill_amount_not_amount_plus_fee checks 350.00 not 352.50.
+
+chain-fraud.md / strategy-fees.md: VelocityRule block duration read via getattr fragile; FeePolicy unnecessary wrapper; hard-coded biller names in fee builder; _require_decimal refused int.
+
+Prompt log Ahad: AI said 11 tests but pytest showed 12 (parametrized); AI expected 51 but 44.
+
+Prompt log Malaz: use-case diagram came in PlantUML but team uses Mermaid → re-prompted; adapter contract conflicted with Payment Engine → introduced Gateway.
+
+Yours/Module D: When wiring module_d, ruff CI failed with I001 import sorting in app/notifications/service.py and tests/notifications/test_notifications.py — found via CI log (build-lint-test failing in 13s), fixed with ruff check . --fix, committed, CI passed. Also early import chain errors: SettlementFile missing in models.py, ReconciliationService missing in service.py, CALLBACK_FLAGGED missing in bus.py — found by python -c "from app.api.module_d import build_router" traceback, fixed each file.
